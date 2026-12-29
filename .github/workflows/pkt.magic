@@ -1,0 +1,77 @@
+#ifndef DS_SAVE_H
+#define DS_SAVE_H
+
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include "ds_gta_roam.h"
+
+#ifndef DS_SAVE_DIR
+#define DS_SAVE_DIR "/dev_hdd0/game/DEADSTATE00/USRDIR"
+#endif
+
+#define DS_SAVE_MAGIC   0x44534741u /* "DSGA" */
+#define DS_SAVE_VERSION 1u
+#define DS_SAVE_SLOTS   4
+
+typedef struct {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t checksum;
+    float px, py, pangle;
+    int weapon;
+    int ammo_in_mag;
+    int ammo_reserve;
+    int blood, hunger, thirst;
+    int cash;
+    int horde_noise;
+    int waypoint_idx;
+    int ram_kills;
+    int vehicle_idx;
+    int in_vehicle;
+    DsVehicle vehicles[DS_MAX_VEHICLES];
+} DsSavePacket;
+
+static uint32_t ds_save_checksum(const DsSavePacket *p) {
+    const uint8_t *b = (const uint8_t *)p;
+    uint32_t h = 2166136261u;
+    for (size_t i = 12; i < sizeof(DsSavePacket); i++) {
+        h ^= b[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static int ds_save_write(int slot, const DsSavePacket *in) {
+    if (!in || slot < 0 || slot >= DS_SAVE_SLOTS) return 0;
+    DsSavePacket pkt = *in;
+    pkt.magic = DS_SAVE_MAGIC;
+    pkt.version = DS_SAVE_VERSION;
+    pkt.checksum = ds_save_checksum(&pkt);
+
+    char path[256];
+    snprintf(path, sizeof(path), "%s/save_%d.bin", DS_SAVE_DIR, slot);
+    FILE *f = fopen(path, "wb");
+    if (!f) return 0;
+    size_t n = fwrite(&pkt, 1, sizeof(pkt), f);
+    fclose(f);
+    return (n == sizeof(pkt));
+}
+
+static int ds_save_read(int slot, DsSavePacket *out) {
+    if (!out || slot < 0 || slot >= DS_SAVE_SLOTS) return 0;
+    char path[256];
+    snprintf(path, sizeof(path), "%s/save_%d.bin", DS_SAVE_DIR, slot);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    DsSavePacket pkt;
+    size_t n = fread(&pkt, 1, sizeof(pkt), f);
+    fclose(f);
+    if (n != sizeof(pkt)) return 0;
+    if (pkt.magic != DS_SAVE_MAGIC || pkt.version != DS_SAVE_VERSION) return 0;
+    if (pkt.checksum != ds_save_checksum(&pkt)) return 0;
+    *out = pkt;
+    return 1;
+}
+
+#endif
