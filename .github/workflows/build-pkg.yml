@@ -1,0 +1,42 @@
+name: Build Dead State Georgia 3x PKG
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-3x:
+    runs-on: ubuntu-latest
+    container:
+      image: ps3dev/ps3toolchain:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Pillow for sprite pipeline
+        run: python3 -m pip install --break-system-packages pillow || true
+
+      - name: Generate 216 weapon sprites and metadata
+        run: |
+          python3 tools/generate_weapon_sprites.py
+          [ -f tools/sync_weapons.py ] && python3 tools/sync_weapons.py || true
+
+      - name: Compile EBOOT.BIN, pack PKG, stage USB & check budget
+        run: |
+          export PS3DEV=/usr/local/ps3dev
+          export PSL1GHT=$PS3DEV
+          export PATH=$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin
+          chmod +x tools/stage_ps3_usb.sh tools/check_usb_budget.sh tools/build_all_3x.sh || true
+          make clean && make pkg && make usb && make check
+
+      - name: Upload PS3 PKG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dead-state-georgia-3x-pkg
+          path: DEADSTATE00.pkg
+
+      - name: Upload FAT32 USB folder artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dead-state-georgia-3x-usb
+          path: usb_out/
+          
